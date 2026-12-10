@@ -4,6 +4,9 @@
 buildscript {
     repositories {
         google()
+        // Same rate-limit workaround as settings.gradle.kts: the buildscript
+        // classpath (Kotlin, KSP) is resolved before any project repository.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
     }
     dependencies {

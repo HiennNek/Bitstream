@@ -74,7 +74,20 @@ jobs:
           EOF
 
       - name: Build release APK
-        run: ./gradlew :app:assembleRelease
+        run: |
+          set -euo pipefail
+          # Dependency mirrors occasionally throttle; retry instead of failing.
+          for attempt in 1 2 3; do
+            if ./gradlew :app:assembleRelease; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Gradle build failed after 3 attempts" >&2
+              exit 1
+            fi
+            echo "Build attempt $attempt failed; retrying in $((attempt * 20))s" >&2
+            sleep $((attempt * 20))
+          done
 
       # Proves the artifact is zipaligned and carries the AOSP testkey
       # (SHA-256 a40da80a...), rather than silently shipping an unsigned APK.
