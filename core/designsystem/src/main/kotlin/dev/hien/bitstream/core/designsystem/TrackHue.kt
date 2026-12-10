@@ -50,3 +50,11 @@ fun trackHue(
     val jitter = Math.floorMod(z and 0xFF, 21L).toInt() - 10
     return Math.floorMod(HUE_ANCHORS[family] + jitter, 360)
 }
+
+/**
+ * ARGB seed for a track that has no embedded artwork: the generated cover's
+ * primary. Keeps the app tint and the drawn cover in the same color family,
+ * and gives material-color-utilities a real seed color instead of a bare hue.
+ */
+fun seedColorForTrack(trackId: Long): Int =
+    trackPalette(trackHue(trackId), dark = false).primary

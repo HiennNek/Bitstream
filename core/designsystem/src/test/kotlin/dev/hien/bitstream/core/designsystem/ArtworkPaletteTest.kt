@@ -8,48 +8,36 @@ import org.junit.Test
 
 class ArtworkPaletteTest {
     @Test
-    fun emptyPixelsHaveNoHue() {
-        assertNull(dominantArtworkHue(IntArray(0)))
+    fun dominantColorIsTheActualColorNotJustItsHue() {
+        val red = dominantArtworkColor(IntArray(64) { 0xFFFF0000.toInt() })
+        assertEquals(0xFFFF0000.toInt(), red)
+
+        val blue = dominantArtworkColor(IntArray(64) { 0xFF0000FF.toInt() })
+        assertEquals(0xFF0000FF.toInt(), blue)
     }
 
     @Test
-    fun greyPixelsHaveNoHue() {
-        assertNull(dominantArtworkHue(intArrayOf(0xFF808080.toInt(), 0xFF101010.toInt())))
+    fun dominantColorIgnoresGreyAndTransparentPixels() {
+        assertNull(dominantArtworkColor(intArrayOf(0xFF808080.toInt(), 0xFF101010.toInt())))
+        assertNull(dominantArtworkColor(intArrayOf(0x00FF0000)))
+        assertNull(dominantArtworkColor(IntArray(0)))
     }
 
     @Test
-    fun transparentPixelsAreIgnored() {
-        assertNull(dominantArtworkHue(intArrayOf(0x00FF0000)))
-    }
-
-    /**
-     * Anchors use OKLCH hue degrees — the space the palette renderer consumes.
-     * Pure sRGB primaries sit at ~29/142/264 degrees in OKLCH, not the HSV
-     * 0/120/240; asserting those would re-encode the old extractor's hue-rotated
-     * output. Binning quantizes to 10 degrees, hence the tolerance.
-     */
-    @Test
-    fun pureRedIsOklchTwentyNineDegrees() {
-        assertEquals(29.0, dominantArtworkHue(IntArray(64) { 0xFFFF0000.toInt() })!!.toDouble(), 2.0)
+    fun dominantColorFollowsTheChromaWeightedMajority() {
+        val pixels = IntArray(64) { index ->
+            if (index < 60) 0xFF00FF00.toInt() else 0xFFFF0000.toInt()
+        }
+        val color = dominantArtworkColor(pixels)!!
+        assertTrue((color ushr 8) and 0xFF > (color ushr 16) and 0xFF)
     }
 
     @Test
-    fun pureGreenIsOklchOneHundredFortyTwoDegrees() {
-        assertEquals(142.0, dominantArtworkHue(IntArray(64) { 0xFF00FF00.toInt() })!!.toDouble(), 2.0)
-    }
-
-    @Test
-    fun pureBlueIsOklchTwoHundredSixtyFourDegrees() {
-        assertEquals(264.0, dominantArtworkHue(IntArray(64) { 0xFF0000FF.toInt() })!!.toDouble(), 2.0)
-    }
-
-    @Test
-    fun mixedArtworkStaysInRange() {
+    fun mixedArtworkStillProducesAColor() {
         val pixels = IntArray(64) { index ->
             if (index % 2 == 0) 0xFFFF0000.toInt() else 0xFF0000FF.toInt()
         }
-        val hue = dominantArtworkHue(pixels)
-        assertNotNull(hue)
-        assertTrue(hue in 0..359)
+        val color = dominantArtworkColor(pixels)
+        assertNotNull(color)
     }
 }

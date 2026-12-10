@@ -33,6 +33,7 @@ import androidx.graphics.shapes.RoundedPolygon
 import coil3.compose.AsyncImage
 import dev.hien.bitstream.core.designsystem.BitstreamTheme
 import dev.hien.bitstream.core.designsystem.GeneratedCoverArt
+import dev.hien.bitstream.core.designsystem.ThemeMode
 import dev.hien.bitstream.core.designsystem.rememberMotionEnabled
 import dev.hien.bitstream.core.designsystem.trackHue
 import dev.hien.bitstream.core.model.Track
@@ -194,7 +195,7 @@ private fun CoverArtSmallDarkPreview() = CoverArtAngleGrid(dark = true, size = 4
 
 @Composable
 internal fun CoverArtAngleGrid(dark: Boolean, size: Dp) {
-    BitstreamTheme(darkTheme = dark, albumColors = false) {
+    BitstreamTheme(themeMode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT) {
         Surface(color = MaterialTheme.colorScheme.background) {
             Row(
                 modifier = Modifier.padding(20.dp),

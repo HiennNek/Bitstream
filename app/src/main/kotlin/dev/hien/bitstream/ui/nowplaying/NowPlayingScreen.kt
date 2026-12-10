@@ -76,12 +76,12 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.hien.bitstream.LocalAppContainer
 import dev.hien.bitstream.R
 import dev.hien.bitstream.core.designsystem.BitstreamTheme
+import dev.hien.bitstream.core.designsystem.ThemeMode
 import dev.hien.bitstream.core.designsystem.GoogleSansFlex
 import dev.hien.bitstream.core.designsystem.Radii
 import dev.hien.bitstream.core.designsystem.WaveformSeek
 import dev.hien.bitstream.core.designsystem.formatPlaybackTime
 import dev.hien.bitstream.core.designsystem.pathLabel
-import dev.hien.bitstream.core.designsystem.rememberMotionEnabled
 import dev.hien.bitstream.core.designsystem.scaleOnPress
 import dev.hien.bitstream.core.model.BitPerfectPath
 import dev.hien.bitstream.core.model.Integrity
@@ -1491,7 +1491,7 @@ private val previewNowPlayingState = NowPlayingUiState(
 )
 @Composable
 internal fun NowPlayingScreenPreview() {
-    BitstreamTheme(albumColors = false) {
+    BitstreamTheme(themeMode = ThemeMode.SYSTEM) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val layout = when {

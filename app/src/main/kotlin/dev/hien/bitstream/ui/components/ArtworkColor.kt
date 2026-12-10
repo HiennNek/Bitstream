@@ -9,34 +9,37 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import dev.hien.bitstream.core.designsystem.dominantArtworkHue
+import dev.hien.bitstream.core.designsystem.dominantArtworkColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Dominant hue of the playing artwork, decoded off the main thread. Null when
+ * Dominant color of the playing artwork, decoded off the main thread. Null when
  * there is no artwork or the sleeve is monochrome, so the theme can fall back.
+ * This is the seed for the TonalSpot scheme, so it has to be a real color and
+ * not just a hue.
  */
 @Composable
-fun rememberArtworkHue(artworkUri: String?): Int? {
+fun rememberArtworkColor(artworkUri: String?): Color? {
     val context = LocalContext.current
-    // Do not reset to null when the URI changes: keep the previous hue until the
-    // new artwork decodes, otherwise every track change flashes the fallback theme.
-    var hue by remember { mutableStateOf<Int?>(null) }
+    // Do not reset to null when the URI changes: keep the previous seed until
+    // the new artwork decodes, otherwise every track change flashes the fallback.
+    var seed by remember { mutableStateOf<Color?>(null) }
     LaunchedEffect(artworkUri) {
-        hue = if (artworkUri.isNullOrBlank()) {
+        seed = if (artworkUri.isNullOrBlank()) {
             null
         } else {
             withContext(Dispatchers.IO) {
-                runCatching { artworkHue(context, artworkUri) }.getOrNull()
-            }
+                runCatching { artworkSeedColor(context, artworkUri) }.getOrNull()
+            }?.let { Color(it) }
         }
     }
-    return hue
+    return seed
 }
 
-private fun artworkHue(context: Context, artworkUri: String): Int? {
+private fun artworkSeedColor(context: Context, artworkUri: String): Int? {
     val uri = Uri.parse(artworkUri)
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     context.contentResolver.openInputStream(uri)?.use {
@@ -57,7 +60,7 @@ private fun artworkHue(context: Context, artworkUri: String): Int? {
     return try {
         val pixels = IntArray(bitmap.width * bitmap.height)
         bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-        dominantArtworkHue(pixels)
+        dominantArtworkColor(pixels)
     } finally {
         bitmap.recycle()
     }

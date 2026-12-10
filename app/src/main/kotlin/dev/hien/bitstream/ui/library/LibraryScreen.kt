@@ -63,7 +63,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.graphics.shapes.RoundedPolygon
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -75,6 +74,7 @@ import dev.hien.bitstream.core.designsystem.GoogleSansFlex
 import dev.hien.bitstream.core.designsystem.BitstreamLargeHeader
 import dev.hien.bitstream.core.designsystem.BitstreamSearchPill
 import dev.hien.bitstream.core.designsystem.BitstreamTheme
+import dev.hien.bitstream.core.designsystem.ThemeMode
 import dev.hien.bitstream.core.designsystem.BitstreamTile
 import dev.hien.bitstream.core.designsystem.LocalBottomOverlayPadding
 import dev.hien.bitstream.core.designsystem.Spacing
@@ -1016,7 +1016,7 @@ private val previewState = LibraryUiState(
 )
 @Composable
 internal fun LibraryScreenPreview() {
-    BitstreamTheme(albumColors = false) {
+    BitstreamTheme(themeMode = ThemeMode.SYSTEM) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             LibraryScreen(state = previewState)
         }

@@ -6,6 +6,10 @@ import androidx.lifecycle.ViewModel
 import dev.hien.bitstream.core.data.db.ScanFolderDao
 import dev.hien.bitstream.core.data.db.ScanFolderEntity
 import dev.hien.bitstream.core.data.library.ScanWorker
+import dev.hien.bitstream.core.designsystem.ColorSpecVersion
+import dev.hien.bitstream.core.designsystem.DynamicKeyColor
+import dev.hien.bitstream.core.designsystem.PaletteStyle
+import dev.hien.bitstream.core.designsystem.ThemeMode
 import dev.hien.bitstream.core.playback.engine.PlaybackController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,12 +21,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
-enum class ThemePreference {
-    SYSTEM,
-    LIGHT,
-    DARK,
-}
-
 data class ScanFolderItem(
     val treeUri: String,
     val displayName: String,
@@ -33,16 +31,36 @@ data class SettingsUiState(
     val folders: List<ScanFolderItem> = emptyList(),
     val softwareVolume: Boolean = false,
     val gapless: Boolean = true,
-    val theme: ThemePreference = ThemePreference.SYSTEM,
+    val theme: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = true,
+    val paletteStyle: PaletteStyle = PaletteStyle.TonalSpot,
+    val colorSpec: ColorSpecVersion = ColorSpecVersion.SPEC_2025,
+    val keyColor: Int = DynamicKeyColor,
+)
+
+private data class Appearance(
+    val theme: ThemeMode,
+    val dynamicColor: Boolean,
+    val paletteStyle: PaletteStyle,
+    val colorSpec: ColorSpecVersion,
+    val keyColor: Int,
+)
+
+private data class LibrarySettings(
+    val folders: List<ScanFolderItem>,
+    val softwareVolume: Boolean,
+    val gapless: Boolean,
 )
 
 interface SettingsStore {
     val folders: StateFlow<List<ScanFolderItem>>
     val softwareVolumeFlow: StateFlow<Boolean>
     val gaplessFlow: StateFlow<Boolean>
-    val themeFlow: StateFlow<ThemePreference>
+    val themeFlow: StateFlow<ThemeMode>
     val dynamicColorFlow: StateFlow<Boolean>
+    val paletteStyleFlow: StateFlow<PaletteStyle>
+    val colorSpecFlow: StateFlow<ColorSpecVersion>
+    val keyColorFlow: StateFlow<Int>
 
     suspend fun addFolder(uri: String, displayName: String = defaultDisplayName(uri))
 
@@ -54,9 +72,16 @@ interface SettingsStore {
 
     fun setGapless(on: Boolean)
 
-    fun setTheme(theme: ThemePreference)
+    fun setTheme(theme: ThemeMode)
 
     fun setDynamicColor(enabled: Boolean)
+
+    fun setPaletteStyle(style: PaletteStyle)
+
+    fun setColorSpec(spec: ColorSpecVersion)
+
+    /** [DynamicKeyColor] restores the artwork/wallpaper seed. */
+    fun setKeyColor(argb: Int)
 }
 
 class AndroidSettingsStore(
@@ -82,18 +107,40 @@ class AndroidSettingsStore(
 
     private val _themeFlow = MutableStateFlow(
         runCatching {
-            ThemePreference.valueOf(
-                prefs.getString(KEY_THEME, ThemePreference.SYSTEM.name)
-                    ?: ThemePreference.SYSTEM.name,
+            ThemeMode.valueOf(
+                prefs.getString(KEY_THEME, ThemeMode.SYSTEM.name) ?: ThemeMode.SYSTEM.name,
             )
-        }.getOrDefault(ThemePreference.SYSTEM),
+        }.getOrDefault(ThemeMode.SYSTEM),
     )
-    override val themeFlow: StateFlow<ThemePreference> = _themeFlow.asStateFlow()
+    override val themeFlow: StateFlow<ThemeMode> = _themeFlow.asStateFlow()
 
     private val _dynamicColorFlow = MutableStateFlow(
         prefs.getBoolean(KEY_DYNAMIC_COLOR, true),
     )
     override val dynamicColorFlow: StateFlow<Boolean> = _dynamicColorFlow.asStateFlow()
+
+    private val _paletteStyleFlow = MutableStateFlow(
+        runCatching {
+            PaletteStyle.valueOf(
+                prefs.getString(KEY_PALETTE_STYLE, PaletteStyle.TonalSpot.name)
+                    ?: PaletteStyle.TonalSpot.name,
+            )
+        }.getOrDefault(PaletteStyle.TonalSpot),
+    )
+    override val paletteStyleFlow: StateFlow<PaletteStyle> = _paletteStyleFlow.asStateFlow()
+
+    private val _colorSpecFlow = MutableStateFlow(
+        runCatching {
+            ColorSpecVersion.valueOf(
+                prefs.getString(KEY_COLOR_SPEC, ColorSpecVersion.SPEC_2025.name)
+                    ?: ColorSpecVersion.SPEC_2025.name,
+            )
+        }.getOrDefault(ColorSpecVersion.SPEC_2025),
+    )
+    override val colorSpecFlow: StateFlow<ColorSpecVersion> = _colorSpecFlow.asStateFlow()
+
+    private val _keyColorFlow = MutableStateFlow(prefs.getInt(KEY_KEY_COLOR, DynamicKeyColor))
+    override val keyColorFlow: StateFlow<Int> = _keyColorFlow.asStateFlow()
 
     init {
         if (_softwareVolumeFlow.value) {
@@ -145,7 +192,7 @@ class AndroidSettingsStore(
         playbackController.setGapless(on)
     }
 
-    override fun setTheme(theme: ThemePreference) {
+    override fun setTheme(theme: ThemeMode) {
         prefs.edit().putString(KEY_THEME, theme.name).apply()
         _themeFlow.value = theme
     }
@@ -155,12 +202,30 @@ class AndroidSettingsStore(
         _dynamicColorFlow.value = enabled
     }
 
+    override fun setPaletteStyle(style: PaletteStyle) {
+        prefs.edit().putString(KEY_PALETTE_STYLE, style.name).apply()
+        _paletteStyleFlow.value = style
+    }
+
+    override fun setColorSpec(spec: ColorSpecVersion) {
+        prefs.edit().putString(KEY_COLOR_SPEC, spec.name).apply()
+        _colorSpecFlow.value = spec
+    }
+
+    override fun setKeyColor(argb: Int) {
+        prefs.edit().putInt(KEY_KEY_COLOR, argb).apply()
+        _keyColorFlow.value = argb
+    }
+
     private companion object {
         const val PREFS_NAME = "bitstream_settings"
         const val KEY_SOFTWARE_VOLUME = "software_volume"
         const val KEY_GAPLESS = "gapless"
         const val KEY_THEME = "theme"
         const val KEY_DYNAMIC_COLOR = "dynamic_color"
+        const val KEY_PALETTE_STYLE = "palette_style"
+        const val KEY_COLOR_SPEC = "color_spec"
+        const val KEY_KEY_COLOR = "key_color"
     }
 }
 
@@ -176,25 +241,41 @@ class SettingsViewModel(
             gapless = store.gaplessFlow.value,
             theme = store.themeFlow.value,
             dynamicColor = store.dynamicColorFlow.value,
+            paletteStyle = store.paletteStyleFlow.value,
+            colorSpec = store.colorSpecFlow.value,
+            keyColor = store.keyColorFlow.value,
         ),
     )
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
 
     init {
         vmScope.launch {
-            combine(
+            val appearance = combine(
+                store.themeFlow,
+                store.dynamicColorFlow,
+                store.paletteStyleFlow,
+                store.colorSpecFlow,
+                store.keyColorFlow,
+            ) { theme, dynamicColor, paletteStyle, colorSpec, keyColor ->
+                Appearance(theme, dynamicColor, paletteStyle, colorSpec, keyColor)
+            }
+            val library = combine(
                 store.folders,
                 store.softwareVolumeFlow,
                 store.gaplessFlow,
-                store.themeFlow,
-                store.dynamicColorFlow,
-            ) { folders, softwareVolume, gapless, theme, dynamicColor ->
+            ) { folders, softwareVolume, gapless ->
+                LibrarySettings(folders, softwareVolume, gapless)
+            }
+            combine(appearance, library) { look, lib ->
                 SettingsUiState(
-                    folders = folders,
-                    softwareVolume = softwareVolume,
-                    gapless = gapless,
-                    theme = theme,
-                    dynamicColor = dynamicColor,
+                    folders = lib.folders,
+                    softwareVolume = lib.softwareVolume,
+                    gapless = lib.gapless,
+                    theme = look.theme,
+                    dynamicColor = look.dynamicColor,
+                    paletteStyle = look.paletteStyle,
+                    colorSpec = look.colorSpec,
+                    keyColor = look.keyColor,
                 )
             }.collect { next ->
                 _state.value = next
@@ -226,12 +307,24 @@ class SettingsViewModel(
         store.setGapless(on)
     }
 
-    fun setTheme(theme: ThemePreference) {
+    fun setTheme(theme: ThemeMode) {
         store.setTheme(theme)
     }
 
     fun setDynamicColor(enabled: Boolean) {
         store.setDynamicColor(enabled)
+    }
+
+    fun setPaletteStyle(style: PaletteStyle) {
+        store.setPaletteStyle(style)
+    }
+
+    fun setColorSpec(spec: ColorSpecVersion) {
+        store.setColorSpec(spec)
+    }
+
+    fun setKeyColor(argb: Int) {
+        store.setKeyColor(argb)
     }
 
     override fun onCleared() {

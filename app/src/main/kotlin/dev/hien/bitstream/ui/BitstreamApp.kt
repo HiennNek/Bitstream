@@ -20,7 +20,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -43,6 +42,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
@@ -71,10 +71,11 @@ import dev.hien.bitstream.core.designsystem.detailPopExit
 import dev.hien.bitstream.core.designsystem.fadeThroughEnter
 import dev.hien.bitstream.core.designsystem.fadeThroughExit
 import dev.hien.bitstream.core.designsystem.BitstreamTheme
-import dev.hien.bitstream.core.designsystem.trackHue
+import dev.hien.bitstream.core.designsystem.DynamicKeyColor
+import dev.hien.bitstream.core.designsystem.seedColorForTrack
 import dev.hien.bitstream.ui.adaptive.AdaptiveNavItem
 import dev.hien.bitstream.ui.adaptive.AdaptiveNavigationScaffold
-import dev.hien.bitstream.ui.components.rememberArtworkHue
+import dev.hien.bitstream.ui.components.rememberArtworkColor
 import dev.hien.bitstream.ui.library.AlbumScreen
 import dev.hien.bitstream.ui.library.ArtistScreen
 import dev.hien.bitstream.ui.library.FavoritesRoute
@@ -86,8 +87,6 @@ import dev.hien.bitstream.ui.playlists.PlaylistsRoute
 import dev.hien.bitstream.ui.search.SearchRoute
 import dev.hien.bitstream.ui.settings.DiagnosticsScreen
 import dev.hien.bitstream.ui.settings.SettingsRoute
-import dev.hien.bitstream.ui.settings.ThemePreference
-import androidx.compose.foundation.isSystemInDarkTheme
 
 private const val USB_DEBUG_ROUTE = "usb-debug"
 private const val NOW_PLAYING_ROUTE = "now-playing"
@@ -117,20 +116,24 @@ fun BitstreamApp() {
     )
     val nowPlayingState by nowPlayingViewModel.state.collectAsState()
 
-    val themePref by container.settingsStore.themeFlow.collectAsState()
+    val themeMode by container.settingsStore.themeFlow.collectAsState()
     val albumColors by container.settingsStore.dynamicColorFlow.collectAsState()
-    val darkTheme = when (themePref) {
-        ThemePreference.SYSTEM -> isSystemInDarkTheme()
-        ThemePreference.LIGHT -> false
-        ThemePreference.DARK -> true
-    }
-    val artworkHue = rememberArtworkHue(
-        nowPlayingState.track?.artworkUri?.takeIf { albumColors },
+    val paletteStyle by container.settingsStore.paletteStyleFlow.collectAsState()
+    val colorSpec by container.settingsStore.colorSpecFlow.collectAsState()
+    val keyColor by container.settingsStore.keyColorFlow.collectAsState()
+    // KernelSU resolves the seed in this order: fixed key color, then dynamic
+    // (here: the playing artwork), then the system wallpaper. BitstreamTheme
+    // implements it; only decode artwork when it could actually win.
+    val seedFollowsContent = albumColors && keyColor == DynamicKeyColor
+    val artworkSeed = rememberArtworkColor(
+        nowPlayingState.track?.artworkUri?.takeIf { seedFollowsContent },
     )
-    // Fall back to the generated cover's hue while artwork decodes, and for
+    // Fall back to the generated cover's seed while artwork decodes, and for
     // tracks without embedded art, so the theme never flashes to the wallpaper.
     // Same per-track draw the cookie uses, so app color == cookie color.
-    val albumHue = artworkHue ?: nowPlayingState.track?.let { trackHue(it.id) }
+    val albumSeed = artworkSeed ?: nowPlayingState.track
+        ?.takeIf { seedFollowsContent }
+        ?.let { Color(seedColorForTrack(it.id)) }
 
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -189,9 +192,11 @@ fun BitstreamApp() {
     }
 
     BitstreamTheme(
-        darkTheme = darkTheme,
-        albumHue = albumHue,
-        albumColors = albumColors,
+        themeMode = themeMode,
+        paletteStyle = paletteStyle,
+        colorSpec = colorSpec,
+        keyColor = keyColor,
+        albumSeedColor = albumSeed,
     ) {
         // Firefox-style window chrome: the system paints the window background
         // (not Compose) behind the freeform caption bar and in the rounded

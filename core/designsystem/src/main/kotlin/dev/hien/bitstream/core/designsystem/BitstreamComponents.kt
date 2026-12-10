@@ -1,5 +1,7 @@
 package dev.hien.bitstream.core.designsystem
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -30,6 +32,7 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -135,8 +138,11 @@ fun segmentedItemShape(
 val LocalSegmentedShape = compositionLocalOf<Shape?> { null }
 
 /**
- * Grouped island of segmented rows (modeled on KernelSU's `SegmentedColumn`):
- * replaces heavy `ElevatedCard` + `HorizontalDivider` boxes with tonal `2.dp`-gapped items.
+ * Grouped island of segmented rows (modeled on KernelSU's `SegmentedColumn`).
+ * Corner radii and the gap between items are spring-animated like KernelSU's
+ * list, so rows appearing/disappearing or a group changing size fluidly
+ * re-shape the island instead of snapping to a new outline. Springs are the
+ * same stiffness/damping KernelSU uses (800 / 0.9).
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -146,6 +152,7 @@ fun SegmentedColumn(
     content: List<@Composable () -> Unit>,
 ) {
     if (content.isEmpty()) return
+    val radiusSpring = spring<Dp>(dampingRatio = 0.9f, stiffness = 800f)
     Column(modifier = modifier.fillMaxWidth()) {
         if (title.isNotEmpty()) {
             Text(
@@ -155,12 +162,36 @@ fun SegmentedColumn(
                 modifier = Modifier.padding(start = Spacing.lg, bottom = Spacing.sm),
             )
         }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
             content.forEachIndexed { index, itemContent ->
+                val isFirst = index == 0
+                val isLast = index == content.lastIndex
+                val topRadius by animateDpAsState(
+                    targetValue = if (isFirst) Radii.lg else Spacing.xs,
+                    animationSpec = radiusSpring,
+                    label = "segmentedTopRadius",
+                )
+                val bottomRadius by animateDpAsState(
+                    targetValue = if (isLast) Radii.lg else Spacing.xs,
+                    animationSpec = radiusSpring,
+                    label = "segmentedBottomRadius",
+                )
+                val gap by animateDpAsState(
+                    targetValue = if (isFirst) 0.dp else 2.dp,
+                    animationSpec = radiusSpring,
+                    label = "segmentedGap",
+                )
                 CompositionLocalProvider(
-                    LocalSegmentedShape provides segmentedItemShape(index, content.size),
+                    LocalSegmentedShape provides RoundedCornerShape(
+                        topStart = topRadius,
+                        topEnd = topRadius,
+                        bottomStart = bottomRadius,
+                        bottomEnd = bottomRadius,
+                    ),
                 ) {
-                    itemContent()
+                    Box(modifier = Modifier.padding(top = gap)) {
+                        itemContent()
+                    }
                 }
             }
         }
@@ -209,13 +240,18 @@ fun SegmentedSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     switchModifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     SegmentedItemSurface(
-        onClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-            onCheckedChange(!checked)
+        onClick = if (enabled) {
+            {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onCheckedChange(!checked)
+            }
+        } else {
+            null
         },
         interactionSource = interactionSource,
         modifier = modifier,
@@ -231,20 +267,27 @@ fun SegmentedSwitchRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyLarge,
+                    color = if (enabled) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    },
                 )
                 if (!summary.isNullOrBlank()) {
                     Text(
                         text = summary,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                            alpha = if (enabled) 1f else 0.38f,
+                        ),
                     )
                 }
             }
-            Switch(
+            ExpressiveSwitch(
                 checked = checked,
-                onCheckedChange = onCheckedChange,
-                interactionSource = interactionSource,
+                onCheckedChange = if (enabled) onCheckedChange else null,
                 modifier = switchModifier,
+                enabled = enabled,
             )
         }
     }

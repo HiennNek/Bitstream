@@ -12,8 +12,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -24,22 +24,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -48,11 +41,20 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.hien.bitstream.LocalAppContainer
 import dev.hien.bitstream.R
 import dev.hien.bitstream.core.designsystem.BitstreamLargeHeader
+import dev.hien.bitstream.core.designsystem.ColorSpecVersion
+import dev.hien.bitstream.core.designsystem.DynamicKeyColor
+import dev.hien.bitstream.core.designsystem.KeyColorRow
 import dev.hien.bitstream.core.designsystem.LocalBottomOverlayPadding
+import dev.hien.bitstream.core.designsystem.PaletteStyle
 import dev.hien.bitstream.core.designsystem.SegmentedColumn
+import dev.hien.bitstream.core.designsystem.SegmentedDropdownRow
 import dev.hien.bitstream.core.designsystem.SegmentedItemSurface
 import dev.hien.bitstream.core.designsystem.SegmentedSwitchRow
+import dev.hien.bitstream.core.designsystem.SegmentedToggleGroup
 import dev.hien.bitstream.core.designsystem.Spacing
+import dev.hien.bitstream.core.designsystem.ThemeMode
+import dev.hien.bitstream.core.designsystem.effectiveFor
+import dev.hien.bitstream.core.designsystem.resolvedIsDark
 import dev.hien.bitstream.core.playback.usb.DacState
 
 @Composable
@@ -94,6 +96,9 @@ fun SettingsRoute(onUsbDiagnostics: () -> Unit) {
         onGaplessChange = viewModel::setGapless,
         onThemeChange = viewModel::setTheme,
         onDynamicColorChange = viewModel::setDynamicColor,
+        onPaletteStyleChange = viewModel::setPaletteStyle,
+        onColorSpecChange = viewModel::setColorSpec,
+        onKeyColorChange = viewModel::setKeyColor,
         onUsbDiagnostics = onUsbDiagnostics,
     )
 }
@@ -108,12 +113,16 @@ fun SettingsScreen(
     onRescan: () -> Unit,
     onSoftwareVolumeChange: (Boolean) -> Unit,
     onGaplessChange: (Boolean) -> Unit,
-    onThemeChange: (ThemePreference) -> Unit,
+    onThemeChange: (ThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
+    onPaletteStyleChange: (PaletteStyle) -> Unit,
+    onColorSpecChange: (ColorSpecVersion) -> Unit,
+    onKeyColorChange: (Int) -> Unit,
     onUsbDiagnostics: () -> Unit,
 ) {
     val bottomOverlay = LocalBottomOverlayPadding.current
-    val haptic = LocalHapticFeedback.current
+    // Swatches preview the scheme for the mode currently selected.
+    val isDarkPreview = state.theme.resolvedIsDark(isSystemInDarkTheme())
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -266,61 +275,98 @@ fun SettingsScreen(
                             {
                                 SegmentedItemSurface {
                                     Column(
-                                        modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md),
-                                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                                        modifier = Modifier.padding(
+                                            horizontal = Spacing.lg,
+                                            vertical = Spacing.md,
+                                        ),
+                                        verticalArrangement = Arrangement.spacedBy(Spacing.md),
                                     ) {
                                         Text(
                                             text = "Theme",
                                             style = MaterialTheme.typography.bodyLarge,
                                         )
-                                        val entries = ThemePreference.entries
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-                                        ) {
-                                            entries.forEachIndexed { index, pref ->
-                                                ToggleButton(
-                                                    checked = state.theme == pref,
-                                                    onCheckedChange = { checked ->
-                                                        if (checked) {
-                                                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                                            onThemeChange(pref)
-                                                        }
-                                                    },
-                                                    colors = ToggleButtonDefaults.colors(
-                                                        checkedContainerColor = MaterialTheme.colorScheme.primary,
-                                                        checkedContentColor = MaterialTheme.colorScheme.onPrimary,
-                                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                                        contentColor = MaterialTheme.colorScheme.onSurface,
-                                                    ),
-                                                    shapes = when (index) {
-                                                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                                        entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                                                    },
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .semantics { role = Role.RadioButton },
-                                                ) {
-                                                    Text(
-                                                        when (pref) {
-                                                            ThemePreference.SYSTEM -> "System"
-                                                            ThemePreference.LIGHT -> "Light"
-                                                            ThemePreference.DARK -> "Dark"
-                                                        },
-                                                    )
-                                                }
-                                            }
-                                        }
+                                        SegmentedToggleGroup(
+                                            options = ThemeMode.entries,
+                                            selected = state.theme,
+                                            onSelected = onThemeChange,
+                                            icon = { mode -> painterResource(themeIcon(mode)) },
+                                            label = { mode -> themeLabel(mode) },
+                                        )
+                                    }
+                                }
+                            },
+                            {
+                                val styles = PaletteStyle.entries
+                                SegmentedDropdownRow(
+                                    title = "Color style",
+                                    summary = "Palette recipe used to build the scheme. TonalSpot is the default.",
+                                    options = styles.map { paletteStyleLabel(it) },
+                                    selectedIndex = styles.indexOf(state.paletteStyle),
+                                    onSelect = { index -> onPaletteStyleChange(styles[index]) },
+                                )
+                            },
+                            {
+                                // SPEC_2026 only exists for CMF, so the choice is
+                                // filtered the same way KernelSU filters it.
+                                val isCmf = state.paletteStyle == PaletteStyle.Cmf
+                                val specs = if (isCmf) {
+                                    listOf(ColorSpecVersion.SPEC_2026)
+                                } else {
+                                    ColorSpecVersion.entries.filter {
+                                        it != ColorSpecVersion.SPEC_2026
+                                    }
+                                }
+                                SegmentedDropdownRow(
+                                    title = "Color spec",
+                                    summary = "Tonal spec that maps the seed color to roles.",
+                                    options = specs.map { colorSpecLabel(it) },
+                                    // Show what actually renders: the spec the
+                                    // style is allowed to use.
+                                    selectedIndex = specs.indexOf(
+                                        state.colorSpec.effectiveFor(state.paletteStyle),
+                                    ).coerceAtLeast(0),
+                                    enabled = !isCmf,
+                                    onSelect = { index -> onColorSpecChange(specs[index]) },
+                                )
+                            },
+                            {
+                                SegmentedItemSurface {
+                                    Column(
+                                        modifier = Modifier.padding(vertical = Spacing.md),
+                                        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                                    ) {
+                                        Text(
+                                            text = "Key color",
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            modifier = Modifier.padding(horizontal = Spacing.lg),
+                                        )
+                                        Text(
+                                            text = "Auto follows the playing artwork, then the wallpaper.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = Spacing.lg),
+                                        )
+                                        KeyColorRow(
+                                            selected = state.keyColor,
+                                            onSelect = onKeyColorChange,
+                                            isDark = isDarkPreview,
+                                            paletteStyle = state.paletteStyle,
+                                            colorSpec = state.colorSpec,
+                                        )
                                     }
                                 }
                             },
                             {
                                 SegmentedSwitchRow(
                                     title = "Album art colors",
-                                    summary = "Tints the app from the current album; off uses wallpaper colors.",
+                                    summary = if (state.keyColor == DynamicKeyColor) {
+                                        "Tints the app from the current album's artwork; off uses the wallpaper."
+                                    } else {
+                                        "Ignored while a key color is fixed."
+                                    },
                                     checked = state.dynamicColor,
                                     onCheckedChange = onDynamicColorChange,
+                                    enabled = state.keyColor == DynamicKeyColor,
                                 )
                             },
                         ),
@@ -381,4 +427,37 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+private fun themeIcon(mode: ThemeMode): Int = when (mode) {
+    ThemeMode.SYSTEM -> R.drawable.ic_theme_auto
+    ThemeMode.LIGHT -> R.drawable.ic_theme_light
+    ThemeMode.DARK -> R.drawable.ic_theme_dark
+    ThemeMode.AMOLED -> R.drawable.ic_theme_amoled
+}
+
+private fun themeLabel(mode: ThemeMode): String = when (mode) {
+    ThemeMode.SYSTEM -> "Auto"
+    ThemeMode.LIGHT -> "Light"
+    ThemeMode.DARK -> "Dark"
+    ThemeMode.AMOLED -> "AMOLED dark"
+}
+
+private fun paletteStyleLabel(style: PaletteStyle): String = when (style) {
+    PaletteStyle.TonalSpot -> "Tonal spot"
+    PaletteStyle.Neutral -> "Neutral"
+    PaletteStyle.Vibrant -> "Vibrant"
+    PaletteStyle.Expressive -> "Expressive"
+    PaletteStyle.Rainbow -> "Rainbow"
+    PaletteStyle.FruitSalad -> "Fruit salad"
+    PaletteStyle.Monochrome -> "Monochrome"
+    PaletteStyle.Fidelity -> "Fidelity"
+    PaletteStyle.Content -> "Content"
+    PaletteStyle.Cmf -> "CMF"
+}
+
+private fun colorSpecLabel(spec: ColorSpecVersion): String = when (spec) {
+    ColorSpecVersion.SPEC_2021 -> "SPEC 2021"
+    ColorSpecVersion.SPEC_2025 -> "SPEC 2025"
+    ColorSpecVersion.SPEC_2026 -> "SPEC 2026"
 }

@@ -1,5 +1,9 @@
 package dev.hien.bitstream.ui.settings
 
+import dev.hien.bitstream.core.designsystem.ColorSpecVersion
+import dev.hien.bitstream.core.designsystem.DynamicKeyColor
+import dev.hien.bitstream.core.designsystem.PaletteStyle
+import dev.hien.bitstream.core.designsystem.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,10 +41,31 @@ class SettingsViewModelTest {
     fun `setTheme and setDynamicColor update preferences`() = runTest {
         val store = FakeSettingsStore()
         val vm = SettingsViewModel(store)
-        vm.setTheme(ThemePreference.DARK)
+        vm.setTheme(ThemeMode.DARK)
         vm.setDynamicColor(false)
-        assertEquals(ThemePreference.DARK, vm.state.first().theme)
+        assertEquals(ThemeMode.DARK, vm.state.first().theme)
         assertFalse(vm.state.first().dynamicColor)
+    }
+
+    @Test
+    fun `appearance defaults to TonalSpot SPEC 2025 with a dynamic seed`() = runTest {
+        val state = SettingsViewModel(FakeSettingsStore()).state.first()
+        assertEquals(PaletteStyle.TonalSpot, state.paletteStyle)
+        assertEquals(ColorSpecVersion.SPEC_2025, state.colorSpec)
+        assertEquals(DynamicKeyColor, state.keyColor)
+    }
+
+    @Test
+    fun `palette style color spec and key color update the state`() = runTest {
+        val store = FakeSettingsStore()
+        val vm = SettingsViewModel(store)
+        vm.setPaletteStyle(PaletteStyle.Vibrant)
+        vm.setColorSpec(ColorSpecVersion.SPEC_2021)
+        vm.setKeyColor(0xFF009688.toInt())
+        val state = vm.state.first()
+        assertEquals(PaletteStyle.Vibrant, state.paletteStyle)
+        assertEquals(ColorSpecVersion.SPEC_2021, state.colorSpec)
+        assertEquals(0xFF009688.toInt(), state.keyColor)
     }
 
     @Test
@@ -71,11 +96,20 @@ private class FakeSettingsStore : SettingsStore {
     private val _gaplessFlow = MutableStateFlow(true)
     override val gaplessFlow: StateFlow<Boolean> = _gaplessFlow.asStateFlow()
 
-    private val _themeFlow = MutableStateFlow(ThemePreference.SYSTEM)
-    override val themeFlow: StateFlow<ThemePreference> = _themeFlow.asStateFlow()
+    private val _themeFlow = MutableStateFlow(ThemeMode.SYSTEM)
+    override val themeFlow: StateFlow<ThemeMode> = _themeFlow.asStateFlow()
 
     private val _dynamicColorFlow = MutableStateFlow(true)
     override val dynamicColorFlow: StateFlow<Boolean> = _dynamicColorFlow.asStateFlow()
+
+    private val _paletteStyleFlow = MutableStateFlow(PaletteStyle.TonalSpot)
+    override val paletteStyleFlow: StateFlow<PaletteStyle> = _paletteStyleFlow.asStateFlow()
+
+    private val _colorSpecFlow = MutableStateFlow(ColorSpecVersion.SPEC_2025)
+    override val colorSpecFlow: StateFlow<ColorSpecVersion> = _colorSpecFlow.asStateFlow()
+
+    private val _keyColorFlow = MutableStateFlow(DynamicKeyColor)
+    override val keyColorFlow: StateFlow<Int> = _keyColorFlow.asStateFlow()
 
     override suspend fun addFolder(uri: String, displayName: String) {
         _folders.value = _folders.value + ScanFolderItem(uri, displayName, 0L)
@@ -98,11 +132,23 @@ private class FakeSettingsStore : SettingsStore {
         _gaplessFlow.value = on
     }
 
-    override fun setTheme(theme: ThemePreference) {
+    override fun setTheme(theme: ThemeMode) {
         _themeFlow.value = theme
     }
 
     override fun setDynamicColor(enabled: Boolean) {
         _dynamicColorFlow.value = enabled
+    }
+
+    override fun setPaletteStyle(style: PaletteStyle) {
+        _paletteStyleFlow.value = style
+    }
+
+    override fun setColorSpec(spec: ColorSpecVersion) {
+        _colorSpecFlow.value = spec
+    }
+
+    override fun setKeyColor(argb: Int) {
+        _keyColorFlow.value = argb
     }
 }

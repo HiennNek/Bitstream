@@ -1,22 +1,51 @@
 package dev.hien.bitstream.core.designsystem
 
 import kotlin.math.atan2
-import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /**
- * Picks the dominant hue (0..359, OKLCH degrees — the same space the theme's
- * palette renders in, so extracted hue and displayed color agree) from ARGB
- * pixels. Weighted by OKLCH chroma so vivid areas dominate, and near-black,
- * near-white and grey pixels are ignored so a monochrome sleeve falls through
- * to the fallback scheme instead of tinting everything grey.
+ * The actual dominant color, not just its hue. This is the seed for the
+ * Material TonalSpot scheme: hue alone cannot express the chroma and tone that
+ * material-color-utilities needs to derive a full palette.
  */
-fun dominantArtworkHue(argbPixels: IntArray): Int? {
-    val weightPerBin = FloatArray(HUE_BINS)
-    val xPerBin = FloatArray(HUE_BINS)
-    val yPerBin = FloatArray(HUE_BINS)
+fun dominantArtworkColor(argbPixels: IntArray): Int? {
+    val bins = accumulateHueBins(argbPixels)
+    val best = bins.bestBin() ?: return null
+
+    var weight = 0f
+    var red = 0f
+    var green = 0f
+    var blue = 0f
+    for (offset in -1..1) {
+        val index = Math.floorMod(best + offset, HUE_BINS)
+        weight += bins.weight[index]
+        red += bins.red[index]
+        green += bins.green[index]
+        blue += bins.blue[index]
+    }
+    if (weight <= 0f) return null
+    return argb(red / weight, green / weight, blue / weight)
+}
+
+private class HueBins {
+    val weight = FloatArray(HUE_BINS)
+
+    // Linear-light channel sums, so averaging happens in the same space the
+    // OKLab weights are computed in.
+    val red = FloatArray(HUE_BINS)
+    val green = FloatArray(HUE_BINS)
+    val blue = FloatArray(HUE_BINS)
+
+    /** The heaviest hue bin, or null when every pixel read as grey. */
+    fun bestBin(): Int? {
+        val best = weight.indices.maxByOrNull { weight[it] } ?: return null
+        return best.takeIf { weight[it] > 0f }
+    }
+}
+
+private fun accumulateHueBins(argbPixels: IntArray): HueBins {
+    val bins = HueBins()
     for (argb in argbPixels) {
         if (argb ushr 24 < OPAQUE) continue
         val r = (argb shr 16) and 0xFF
@@ -42,30 +71,35 @@ fun dominantArtworkHue(argbPixels: IntArray): Int? {
         if (hueDegrees < 0f) hueDegrees += 360f
         val weight = chroma * chroma * lPrime
         val bin = (hueDegrees / BIN_DEGREES).toInt().coerceIn(0, HUE_BINS - 1)
-        val angle = Math.toRadians(hueDegrees.toDouble())
-        weightPerBin[bin] += weight
-        xPerBin[bin] += (weight * cos(angle)).toFloat()
-        yPerBin[bin] += (weight * sin(angle)).toFloat()
+        bins.weight[bin] += weight
+        bins.red[bin] += lr * weight
+        bins.green[bin] += lg * weight
+        bins.blue[bin] += lb * weight
     }
-
-    val best = weightPerBin.indices.maxByOrNull { weightPerBin[it] } ?: return null
-    if (weightPerBin[best] <= 0f) return null
-
-    var x = 0f
-    var y = 0f
-    for (offset in -1..1) {
-        val index = Math.floorMod(best + offset, HUE_BINS)
-        x += xPerBin[index]
-        y += yPerBin[index]
-    }
-    val degrees = Math.toDegrees(atan2(y.toDouble(), x.toDouble())).roundToInt()
-    return ((degrees % 360) + 360) % 360
+    return bins
 }
 
 /** sRGB 0..255 channel to linear light. */
 private fun srgbToLinear(channel: Int): Float {
     val value = channel / 255f
     return if (value <= 0.04045f) value / 12.92f else Math.pow(value.toDouble(), 2.4).toFloat()
+}
+
+/** Linear-light channel back to an opaque sRGB ARGB int. */
+private fun argb(linearRed: Float, linearGreen: Float, linearBlue: Float): Int =
+    (0xFF shl 24) or
+        (linearToSrgb(linearRed) shl 16) or
+        (linearToSrgb(linearGreen) shl 8) or
+        linearToSrgb(linearBlue)
+
+private fun linearToSrgb(linear: Float): Int {
+    val value = linear.coerceIn(0f, 1f)
+    val encoded = if (value <= 0.0031308f) {
+        12.92f * value
+    } else {
+        (1.055f * Math.pow(value.toDouble(), 1.0 / 2.4) - 0.055).toFloat()
+    }
+    return (encoded * 255f).roundToInt().coerceIn(0, 255)
 }
 
 private fun cbrt(value: Float): Float = Math.cbrt(value.toDouble()).toFloat()
