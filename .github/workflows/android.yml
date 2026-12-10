@@ -1,0 +1,107 @@
+name: Android
+
+# Every commit (any branch/tag) builds a minified, AOSP-signed release APK.
+# AOSP's testkey is a *public* signing key: its private half ships in the
+# Android source tree, so it cannot be used to authenticate a publisher. It is
+# what makes an APK installable over (or as) a platform-signature build.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release:
+    name: Release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      # compileSdk 37 / build-tools 37 / NDK 29 / CMake are not on the runner
+      # image yet, so install exactly the versions the build declares.
+      - name: Install SDK packages
+        run: |
+          set -euo pipefail
+          sdkmanager --install "platforms;android-37.0" "build-tools;37.0.0"
+          sdkmanager --install "ndk;29.0.14206865" "cmake;3.22.1"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # The app already signs release builds when keystore.properties exists.
+      # Fetch the public AOSP testkey, bundle cert + private key into a PKCS12
+      # keystore, and point the Gradle property file at it.
+      - name: Prepare AOSP signing key
+        run: |
+          set -euo pipefail
+          keydir="$RUNNER_TEMP/aosp-testkey"
+          base=https://raw.githubusercontent.com/aosp-mirror/platform_build/master/target/product/security
+          mkdir -p "$keydir"
+          curl -fsSL -o "$keydir/testkey.pk8" "$base/testkey.pk8"
+          curl -fsSL -o "$keydir/testkey.x509.pem" "$base/testkey.x509.pem"
+          openssl pkcs8 -inform DER -nocrypt -in "$keydir/testkey.pk8" -out "$keydir/testkey.key"
+          openssl pkcs12 -export \
+            -in "$keydir/testkey.x509.pem" \
+            -inkey "$keydir/testkey.key" \
+            -name aosp-testkey \
+            -out "$keydir/aosp.p12" \
+            -passout pass:android
+          cat > keystore.properties <<EOF
+          storeFile=$keydir/aosp.p12
+          storePassword=android
+          keyAlias=aosp-testkey
+          keyPassword=android
+          EOF
+
+      - name: Build release APK
+        run: ./gradlew :app:assembleRelease
+
+      # Proves the artifact is zipaligned and carries the AOSP testkey
+      # (SHA-256 a40da80a...), rather than silently shipping an unsigned APK.
+      - name: Verify signature
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/release/app-release.apk
+          build_tools="$ANDROID_HOME/build-tools/37.0.0"
+          "$build_tools/zipalign" -c -v 4 "$apk" > /dev/null
+          "$build_tools/apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/certs.txt"
+          grep -qi a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc "$RUNNER_TEMP/certs.txt"
+          {
+            echo "### Signing certificate"
+            echo '```'
+            cat "$RUNNER_TEMP/certs.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Name artifact
+        run: |
+          set -euo pipefail
+          cp app/build/outputs/apk/release/app-release.apk \
+            "bitstream-$(git rev-parse --short HEAD)-release.apk"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: bitstream-release
+          path: |
+            bitstream-*-release.apk
+            app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 30
